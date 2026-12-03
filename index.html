@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MASIA GROUP — Dashboard de Compras</title>
+<title>MASIA GROUP — Atención de Requisiciones</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
@@ -326,8 +326,8 @@ body.is-mobile .table-wrap{max-height:60vh;}
   <div class="brand">
     <div class="logo" id="brandLogo">MG</div>
     <div>
-      <h1>MASIA GROUP — Dashboard de Compras</h1>
-      <div id="appVersion" style="font-size:11px;font-weight:700;background:rgba(255,255,255,.15);display:inline-block;padding:2px 8px;border-radius:6px;margin-top:4px;">Versión 1.31 · 19 nov 2026</div>
+      <h1>MASIA GROUP — Atención de Requisiciones</h1>
+      <div id="appVersion" style="font-size:11px;font-weight:700;background:rgba(255,255,255,.15);display:inline-block;padding:2px 8px;border-radius:6px;margin-top:4px;">Versión 1.32 · 3 dic 2026</div>
     </div>
   </div>
   <div class="meta">
@@ -401,10 +401,6 @@ body.is-mobile .table-wrap{max-height:60vh;}
 
 <div class="container">
 
-  <div class="mega-tabs">
-    <button class="mega-tab-btn active" id="megaBtnInterno" data-mega="interno"><span class="ic">🔒</span> Control Interno de Compras</button>
-    <button class="mega-tab-btn" id="megaBtnUsuarios" data-mega="usuarios"><span class="ic">🎫</span> Usuarios</button>
-  </div>
 
   <div id="modoPruebaBanner" hidden style="background:#eef2f9;border:1px solid var(--navy-light);border-left:5px solid var(--navy-light);border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:13px;color:var(--navy-dark);">
     <b>🧪 Modo de prueba local activo.</b> Aún no configuraste la URL del servidor (Apps Script), así que las Solicitudes y el Seguimiento de Órdenes se guardan solo en <b>este navegador</b> — nadie más los verá, y se perderán si limpias los datos del sitio. Úsalo para simular el flujo completo.
@@ -444,14 +440,9 @@ body.is-mobile .table-wrap{max-height:60vh;}
   </div>
 
   <div class="tabs">
-    <button class="tab-btn active" data-tab="usa" data-private="1" data-mega="interno">Compras Masia USA</button>
-    <button class="tab-btn" data-tab="filiales" data-private="1" data-mega="interno">Compras por Filial</button>
-    <button class="tab-btn" data-tab="importaciones" data-private="1" data-mega="interno">Importaciones en Tránsito</button>
-    <button class="tab-btn" data-tab="fletes" data-private="1" data-mega="interno">Fletes y Rutas</button>
-    <button class="tab-btn" data-tab="gestion" data-private="1" data-mega="interno">Gestión de Compradores</button>
-    <button class="tab-btn" data-tab="solicitud" data-private="0" data-mega="usuarios">Registrar Solicitud</button>
-    <button class="tab-btn" data-tab="consulta" data-private="0" data-mega="usuarios">Consulta de Solicitudes</button>
-    <button class="tab-btn" data-tab="estado-oc" data-private="0" data-mega="usuarios">Estado de Importaciones</button>
+    <button class="tab-btn active" data-tab="solicitud">Registrar requisición</button>
+    <button class="tab-btn" data-tab="consulta">Consultar requisiciones</button>
+    <button class="tab-btn" data-tab="gestion" data-private="1">Panel de compradores</button>
   </div>
 
   <!-- ===================== TAB FILIALES ===================== -->
@@ -567,7 +558,7 @@ body.is-mobile .table-wrap{max-height:60vh;}
   </div>
 
   <!-- ===================== TAB USA ===================== -->
-  <div id="tab-usa">
+  <div id="tab-usa" hidden>
     <div class="filters-row">
       <label>Proveedor</label>
       <select id="usaFabricante"><option value="__ALL__">Todos los proveedores</option></select>
@@ -1123,7 +1114,7 @@ body.is-mobile .table-wrap{max-height:60vh;}
 
   <!-- ===================== TAB REGISTRAR SOLICITUD (pública) ===================== -->
   <div id="tab-solicitud" hidden>
-    <div class="info-note">Este formulario es público: cualquier vendedor puede registrar una solicitud sin usuario ni clave. Al enviarla se genera un número de seguimiento automático (RC-…) que se puede consultar en la pestaña <b>Consulta de Solicitudes</b>.</div>
+    <div class="info-note">Este formulario es público: cualquier vendedor puede registrar una solicitud sin usuario ni clave. Al enviarla se genera un número de seguimiento automático (RC-…) que se puede consultar en la pestaña <b>Consultar requisiciones</b>.</div>
     <div class="card">
       <h3><span class="n">1</span> Datos de la solicitud</h3>
       <div class="form-grid">
@@ -3816,8 +3807,6 @@ function recomputeAndRender(){
 }
 
 const TAB_IDS = ['filiales','usa','importaciones','fletes','solicitud','consulta','estado-oc','gestion'];
-const MEGA_GROUPS = { interno: ['usa','filiales','importaciones','fletes','gestion'], usuarios: ['solicitud','consulta','estado-oc'] };
-let currentMega = 'interno';
 
 // Solo estas 3 pestañas (dentro de Control Interno) usan el Excel de datos de prueba; el resto
 // (Importaciones, Gestión, y todo Usuarios) ya trabaja con datos reales en vivo vía la API.
@@ -3833,23 +3822,10 @@ function activarTab(tabName){
   if(tabName==='gestion') cargarGestion();
 }
 
-// "Control Interno de Compras" agrupa todas las pestañas privadas + la carga de Excel;
-// "Usuarios" agrupa las pestañas públicas del módulo de solicitudes.
-function activarMega(mega, tabDeseada){
-  if(mega==='interno' && !AUTH.logged){ abrirLogin(()=>activarMega('interno', tabDeseada)); return; }
-  currentMega = mega;
-  document.getElementById('megaBtnInterno').classList.toggle('active', mega==='interno');
-  document.getElementById('megaBtnUsuarios').classList.toggle('active', mega==='usuarios');
-  document.querySelectorAll('.tab-btn').forEach(b=>{ b.hidden = (b.dataset.mega!==mega); });
-  activarTab(tabDeseada || MEGA_GROUPS[mega][0]);
-}
-document.getElementById('megaBtnInterno').addEventListener('click', ()=>activarMega('interno'));
-document.getElementById('megaBtnUsuarios').addEventListener('click', ()=>activarMega('usuarios'));
-
 document.querySelectorAll('.tab-btn').forEach(btn=>{
   btn.addEventListener('click', ()=>{
     const esPrivada = btn.dataset.private==='1';
-    if(esPrivada && !AUTH.logged){ abrirLogin(()=>activarMega('interno', btn.dataset.tab)); return; }
+    if(esPrivada && !AUTH.logged){ abrirLogin(()=>activarTab(btn.dataset.tab)); return; }
     activarTab(btn.dataset.tab);
   });
 });
@@ -4293,7 +4269,7 @@ document.getElementById('btnLogout').addEventListener('click', ()=>{
   AUTH = { logged:false, usuario:null, nombre:null };
   sessionStorage.removeItem('masia_auth');
   actualizarAuthUI();
-  activarMega('usuarios','solicitud');
+  activarTab('solicitud');
 });
 document.getElementById('btnHacerLogin').addEventListener('click', hacerLogin);
 document.getElementById('loginClave').addEventListener('keydown', e=>{ if(e.key==='Enter') hacerLogin(); });
@@ -5420,7 +5396,7 @@ ajustarAnchoTablas();
 restoreSession();
 actualizarAuthUI();
 document.getElementById('modoPruebaBanner').hidden = apiConfigurada();
-if(AUTH.logged){ activarMega('interno','usa'); } else { activarMega('usuarios','solicitud'); }
+activarTab('solicitud');
 </script>
 </body>
 </html>
