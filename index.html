@@ -417,11 +417,11 @@ body.is-mobile .table-wrap{max-height:60vh;}
     Carga tus archivos abajo y este aviso desaparece.
   </div>
 
-  <div class="info-note" id="notaExcel">
+  <div class="info-note" id="notaExcel" hidden>
     Este comparativo (Filiales / USA / Fletes) se completa cargando tus 3 archivos Excel abajo — mientras no cargues alguno, esa tabla se muestra vacía. Columnas esperadas: <b>Órdenes Filiales</b> (PAIS, FECHA, NUMERO, PROVEEDOR, CODIGO_INVENTARIO, CANTIDAD, PENDIENTE, PRECIO_UNITARIO, PRECIO_TOTAL, TRAMITE SIGUIENTE — o el formato genérico n° orden/filial/código/cantidad/precio total/recibida) · <b>Ventas Masia USA→Filiales</b> (código, n° orden filial, filial, fecha, cantidad, monto) · <b>OC Masia USA→Fabricantes</b> (n° OC, fabricante, código, orden filial de referencia, fecha, cantidad, monto).
   </div>
 
-  <div class="upload-panel" id="uploadPanel">
+  <div class="upload-panel" id="uploadPanel" hidden>
     <span class="title">Cargar Excel:</span>
     <div class="upload-item">
       <label class="file-btn">1. Órdenes Filiales
@@ -3840,8 +3840,6 @@ function activarMega(mega, tabDeseada){
   currentMega = mega;
   document.getElementById('megaBtnInterno').classList.toggle('active', mega==='interno');
   document.getElementById('megaBtnUsuarios').classList.toggle('active', mega==='usuarios');
-  document.getElementById('uploadPanel').hidden = (mega!=='interno');
-  document.getElementById('notaExcel').hidden = (mega!=='interno');
   document.querySelectorAll('.tab-btn').forEach(b=>{ b.hidden = (b.dataset.mega!==mega); });
   activarTab(tabDeseada || MEGA_GROUPS[mega][0]);
 }
