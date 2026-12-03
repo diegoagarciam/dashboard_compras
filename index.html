@@ -257,6 +257,7 @@ th{position:relative;}
 .alert-msg{margin-top:14px;padding:12px 16px;border-radius:9px;font-size:13px;font-weight:600;display:none;}
 .alert-msg.show{display:block;}
 .alert-msg.ok{background:#e6f7ec;color:#1d7a42;border:1px solid #b6e6c8;}
+.alert-msg.warn{background:#fff4db;color:#714600;border:1px solid #f0d18b;}
 .alert-msg.err{background:#fdeceb;color:#b5372b;border:1px solid #f3c4be;}
 select.status-select{padding:6px 9px;border-radius:7px;border:1px solid var(--border);font-size:12px;font-family:inherit;background:#fff;}
 select.status-select.sinstatus{color:var(--text-muted);}
@@ -327,7 +328,7 @@ body.is-mobile .table-wrap{max-height:60vh;}
     <div class="logo" id="brandLogo">MG</div>
     <div>
       <h1>MASIA GROUP — Atención de Requisiciones</h1>
-      <div id="appVersion" style="font-size:11px;font-weight:700;background:rgba(255,255,255,.15);display:inline-block;padding:2px 8px;border-radius:6px;margin-top:4px;">Versión 1.32 · 3 dic 2026</div>
+      <div id="appVersion" style="font-size:11px;font-weight:700;background:rgba(255,255,255,.15);display:inline-block;padding:2px 8px;border-radius:6px;margin-top:4px;">Versión 1.33 · 3 dic 2026</div>
     </div>
   </div>
   <div class="meta">
@@ -362,7 +363,7 @@ body.is-mobile .table-wrap{max-height:60vh;}
     <div class="sub" id="itemsModalSub"></div>
     <div class="table-wrap" style="max-height:320px;margin-top:6px;">
       <table class="lineas-table">
-        <thead><tr><th>N° parte</th><th>Descripción</th><th>Marca</th><th>Cantidad</th></tr></thead>
+        <thead><tr><th>N° parte</th><th>Descripción</th><th>Marca</th><th>Modelo</th><th>Serial</th><th>Cantidad</th></tr></thead>
         <tbody id="itemsModalBody"></tbody>
       </table>
     </div>
@@ -4323,7 +4324,7 @@ function renderSolAdjLista(){
   if(!solicitudAdjuntos.length){ cont.innerHTML = ''; return; }
   cont.innerHTML = solicitudAdjuntos.map((f,i)=>
     `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;">
-      <span>📎 ${f.name} <span style="color:var(--text-muted);">(${(f.size/1024).toFixed(0)} KB)</span></span>
+      <span>📎 ${textoSeguro(f.name)} <span style="color:var(--text-muted);">(${(f.size/1024).toFixed(0)} KB)</span></span>
       <button type="button" class="icon-btn" data-idx="${i}" title="Quitar">✕</button>
     </div>`).join('');
   cont.querySelectorAll('.icon-btn').forEach(btn=>{
@@ -4391,16 +4392,30 @@ document.getElementById('btnEnviarSolicitud').addEventListener('click', async ()
   }
   const btn = document.getElementById('btnEnviarSolicitud');
   btn.disabled = true; btn.textContent='Enviando…';
-  let adjuntos = [];
+  let adjuntos;
   try{
-    adjuntos = await Promise.all(solicitudAdjuntos.map(async f=>({ nombre:f.name, base64: await leerArchivoBase64(f) })));
-  }catch(err){ /* si falla la lectura de un adjunto, se envía la solicitud igual sin adjuntos */ }
+    adjuntos = await Promise.all(solicitudAdjuntos.map(async f=>{
+      const base64 = await leerArchivoBase64(f);
+      if(!base64) throw new Error('Archivo vacío');
+      return {nombre:f.name, base64};
+    }));
+  }catch(err){
+    btn.disabled = false; btn.textContent='Registrar solicitud';
+    msg.classList.add('show','err');
+    msg.textContent = 'No se pudo leer uno de los adjuntos. Retíralo o selecciónalo de nuevo antes de registrar.';
+    return;
+  }
   const res = await apiPost('crearSolicitud', {pais, vendedor, cliente, lineas, adjuntos, usuario_registro: AUTH.usuario||''});
   btn.disabled = false; btn.textContent='Registrar solicitud';
 
   if(res.ok){
-    msg.classList.add('show','ok');
-    msg.textContent = `Solicitud registrada con éxito. Número de seguimiento: ${res.numero}. Puedes consultarla en "Consulta de Solicitudes".`;
+    const total = adjuntos.length;
+    const cantidad = res.adjuntos_subidos;
+    const confirmado = total === 0 || (cantidad != null && Number(cantidad) === total);
+    msg.classList.add('show', confirmado ? 'ok' : 'warn');
+    msg.textContent = 'Solicitud registrada. Número de seguimiento: ' + res.numero + '.';
+    if(total && confirmado) msg.textContent += ' Adjuntos confirmados: ' + total + ' de ' + total + '.';
+    if(!confirmado) msg.textContent += ' El servidor no confirmó todos los adjuntos (' + (cantidad == null ? 'cantidad desconocida' : cantidad + ' de ' + total) + '). Conserva los archivos y usa el número de seguimiento para reportarlo.';
     limpiarFormularioSolicitud();
   } else {
     msg.classList.add('show','err');
@@ -4412,10 +4427,18 @@ document.getElementById('btnEnviarSolicitud').addEventListener('click', async ()
 let solicitudesCache = [];
 const STATUS_BADGE = {'Sin status':'sinstatus','En proceso':'proceso','Atendido':'recibida'};
 
+function textoSeguro(value){
+  return String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function datosEquipo(linea){
+  return [['Marca', linea.marca], ['Modelo', linea.modelo], ['Serial', linea.serial]]
+    .filter(([, valor])=>valor != null && String(valor).trim() !== '')
+    .map(([etiqueta, valor])=>etiqueta + ': ' + valor);
+}
 function descripcionResumen(sol){
   if(!sol.lineas || !sol.lineas.length) return '';
   const primera = sol.lineas[0];
-  const txt = [primera.numero_parte, primera.descripcion, primera.marca ? ('Marca: '+primera.marca) : ''].filter(Boolean).join(' — ');
+  const txt = [primera.numero_parte, primera.descripcion, ...datosEquipo(primera)].filter(Boolean).join(' — ');
   return sol.lineas.length>1 ? `${txt} (+${sol.lineas.length-1} ítem${sol.lineas.length-1>1?'s':''})` : txt;
 }
 // Igual que descripcionResumen, pero para las tablas: si hay más de un ítem, agrega un
@@ -4423,10 +4446,10 @@ function descripcionResumen(sol){
 function descripcionCelda(sol){
   if(!sol.lineas || !sol.lineas.length) return '';
   const primera = sol.lineas[0];
-  const txt = [primera.numero_parte, primera.descripcion, primera.marca ? ('Marca: '+primera.marca) : ''].filter(Boolean).join(' — ');
-  if(sol.lineas.length<=1) return txt;
+  const txt = [primera.numero_parte, primera.descripcion, ...datosEquipo(primera)].filter(Boolean).join(' — ');
+  if(sol.lineas.length<=1) return textoSeguro(txt);
   const n = sol.lineas.length-1;
-  return `${txt} <button type="button" class="link-items" data-ver-items="${sol.numero}" title="Ver los ${sol.lineas.length} ítems de esta solicitud">(+${n} ítem${n>1?'s':''} · ver todos)</button>`;
+  return `${textoSeguro(txt)} <button type="button" class="link-items" data-ver-items="${textoSeguro(sol.numero)}" title="Ver los ${sol.lineas.length} ítems de esta solicitud">(+${n} ítem${n>1?'s':''} · ver todos)</button>`;
 }
 let itemsModalSolicitud = null;
 function abrirItemsModal(numero){
@@ -4436,8 +4459,10 @@ function abrirItemsModal(numero){
   document.getElementById('itemsModalTitulo').textContent = 'Ítems de la solicitud ' + numero;
   document.getElementById('itemsModalSub').textContent = [sol.cliente, sol.vendedor].filter(Boolean).join(' — ');
   const body = document.getElementById('itemsModalBody');
-  body.innerHTML = (sol.lineas||[]).map(l=>`<tr><td>${l.numero_parte||''}</td><td>${l.descripcion||''}</td><td>${l.marca||''}</td><td>${l.cantidad||0}</td></tr>`).join('')
-    || '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">Sin ítems.</td></tr>';
+  body.innerHTML = (sol.lineas||[]).map(l=>'<tr>' +
+    [l.numero_parte, l.descripcion, l.marca, l.modelo, l.serial, l.cantidad||0]
+      .map(valor=>'<td>' + textoSeguro(valor) + '</td>').join('') + '</tr>').join('')
+    || '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);">Sin ítems.</td></tr>';
   document.getElementById('itemsModal').hidden = false;
 }
 function cerrarItemsModal(){ document.getElementById('itemsModal').hidden = true; itemsModalSolicitud = null; }
@@ -4445,7 +4470,7 @@ document.getElementById('btnCerrarItemsModal').addEventListener('click', cerrarI
 document.getElementById('itemsModal').addEventListener('click', (e)=>{ if(e.target.id==='itemsModal') cerrarItemsModal(); });
 document.getElementById('btnExportarItemsModal').addEventListener('click', ()=>{
   if(!itemsModalSolicitud || !(itemsModalSolicitud.lineas||[]).length){ alert('No hay ítems para exportar.'); return; }
-  const filas = itemsModalSolicitud.lineas.map(l=>({'N° parte':l.numero_parte||'', 'Descripción':l.descripcion||'', 'Marca':l.marca||'', 'Cantidad':l.cantidad||0}));
+  const filas = itemsModalSolicitud.lineas.map(l=>({'N° parte':l.numero_parte||'', 'Descripción':l.descripcion||'', 'Marca':l.marca||'', 'Modelo':l.modelo||'', 'Serial':l.serial||'', 'Cantidad':l.cantidad||0}));
   const ws = XLSX.utils.json_to_sheet(filas);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Items');
@@ -4567,14 +4592,14 @@ const gesStatusMS = crearMultiSelect('gesStatusMS', GES_STATUS, 'Todos los statu
 
 /* ---- Todos los ítems de una solicitud (en la celda y en Excel) ---- */
 function textoItem(l){
-  return [l.numero_parte, l.descripcion, l.marca ? ('Marca: '+l.marca) : '', (Number(l.cantidad)||0) ? ('Cant: '+l.cantidad) : ''].filter(Boolean).join(' — ');
+  return [l.numero_parte, l.descripcion, ...datosEquipo(l), (Number(l.cantidad)||0) ? ('Cant: '+l.cantidad) : ''].filter(Boolean).join(' — ');
 }
 function descripcionTodosItems(sol){ return (sol.lineas||[]).map(textoItem).join(' | '); }
 function descripcionTodosItemsHTML(sol){
   const lin = sol.lineas||[];
   if(!lin.length) return '';
-  const esc = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  return `<ul class="ges-items-lista">` + lin.map(l=>`<li>${l.numero_parte?`<span class="cod">${esc(l.numero_parte)}</span>`:''}${l.numero_parte&&l.descripcion?' — ':''}${esc(l.descripcion||'')}${l.marca?` <span class="marca">· Marca: ${esc(l.marca)}</span>`:''}${(Number(l.cantidad)||0)?` <span class="marca">· Cant: ${esc(l.cantidad)}</span>`:''}</li>`).join('') + `</ul>`;
+  const esc = textoSeguro;
+  return `<ul class="ges-items-lista">` + lin.map(l=>`<li>${l.numero_parte?`<span class="cod">${esc(l.numero_parte)}</span>`:''}${l.numero_parte&&l.descripcion?' — ':''}${esc(l.descripcion||'')}${datosEquipo(l).map(dato=>'<span class="marca"> · ' + esc(dato) + '</span>').join('')}${(Number(l.cantidad)||0)?` <span class="marca">· Cant: ${esc(l.cantidad)}</span>`:''}</li>`).join('') + `</ul>`;
 }
 
 /* ---- Orden y filtros por columna (estilo Excel) ---- */
@@ -4740,9 +4765,13 @@ function renderGestion(){
   if(!filas.length){ tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--text-muted);">Ninguna solicitud coincide con los filtros aplicados. <button type="button" class="link-items" id="btnLimpiarGesInline">Limpiar filtros</button></td></tr>'; document.getElementById('btnLimpiarGesInline').addEventListener('click', ()=>document.getElementById('btnLimpiarFiltrosGes').click()); return; }
   tbody.innerHTML = filas.map(s=>{
     const claseSel = s.status==='En proceso'?'proceso':(s.status==='Atendido'?'atendido':'sinstatus');
-    const adjuntosTxt = (s.adjuntos&&s.adjuntos.length)
-      ? s.adjuntos.map(a=>`<a class="link-pdf" href="${a.url}" target="_blank" rel="noopener">${a.nombre_archivo}</a>`).join('<br>')
-      : '<span style="color:var(--text-muted);">—</span>';
+    const adjuntosTxt = (Array.isArray(s.adjuntos) ? s.adjuntos : []).map(a=>{
+      const nombre = textoSeguro(a.nombre_archivo || a.nombre || 'Adjunto');
+      let url;
+      try { url = new URL(a.url); } catch { return nombre + ' (sin enlace)'; }
+      if(url.protocol !== 'https:') return nombre + ' (sin enlace)';
+      return '<a class="link-pdf" href="' + textoSeguro(url.href) + '" target="_blank" rel="noopener">' + nombre + '</a>';
+    }).join('<br>') || '<span style="color:var(--text-muted);">—</span>';
     return `<tr data-numero="${s.numero}">
     <td><b>${s.numero}</b></td><td>${s.pais}</td><td>${s.vendedor}</td><td>${s.cliente}</td>
     <td>${descripcionTodosItemsHTML(s)}</td>
