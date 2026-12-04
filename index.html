@@ -155,6 +155,7 @@ footer{text-align:center;font-size:11px;color:var(--text-muted);padding:20px 0 1
 .lock-panel button{margin-top:14px;background:var(--navy);color:#fff;border:none;padding:10px 18px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px;}
 
 /* ---- Módulo de Solicitudes ---- */
+.badge.rechazado,select.status-select.rechazado{background:#fdeceb;color:#943026;border-color:#f3c4be;}
 .badge.sinstatus{background:#e9ecf3;color:var(--text-muted);}
 .link-items{background:none;border:none;color:var(--navy-light);cursor:pointer;font-size:11.5px;font-weight:600;text-decoration:underline;padding:0;font-family:inherit;white-space:nowrap;}
 .link-items:hover{color:var(--navy);}
@@ -328,7 +329,7 @@ body.is-mobile .table-wrap{max-height:60vh;}
     <div class="logo" id="brandLogo">MG</div>
     <div>
       <h1>MASIA GROUP — Atención de Requisiciones</h1>
-      <div id="appVersion" style="font-size:11px;font-weight:700;background:rgba(255,255,255,.15);display:inline-block;padding:2px 8px;border-radius:6px;margin-top:4px;">Versión 1.33 · 3 dic 2026</div>
+      <div id="appVersion" style="font-size:11px;font-weight:700;background:rgba(255,255,255,.15);display:inline-block;padding:2px 8px;border-radius:6px;margin-top:4px;">Versión 1.34 · 4 dic 2026</div>
     </div>
   </div>
   <div class="meta">
@@ -1179,6 +1180,7 @@ body.is-mobile .table-wrap{max-height:60vh;}
         <option>Sin status</option>
         <option>En proceso</option>
         <option>Atendido</option>
+        <option>Rechazado</option>
       </select>
       <label>Buscar</label>
       <input type="text" id="consBuscar" placeholder="Vendedor, cliente o número…" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);font-family:inherit;font-size:13px;min-width:200px;">
@@ -3964,7 +3966,7 @@ function mpActualizarStatus(p){
   if(!p.usuario) return { ok:false, mensaje:'Falta identificar al comprador.' };
   s.status = p.status;
   if(p.status==='En proceso'){ s.fecha_respuesta = new Date().toISOString(); s.comprador = p.usuario; }
-  else if(p.status==='Atendido'){ s.fecha_respuesta = new Date().toISOString(); s.comprador = p.usuario; }
+  else if(p.status==='Atendido' || p.status==='Rechazado'){ s.fecha_respuesta = new Date().toISOString(); s.comprador = p.usuario; }
   else if(p.status==='Sin status'){ s.fecha_respuesta=''; s.comprador=''; }
   mpSave(db);
   return { ok:true };
@@ -4425,7 +4427,7 @@ document.getElementById('btnEnviarSolicitud').addEventListener('click', async ()
 
 // ---- Tablas públicas/privadas de solicitudes ----
 let solicitudesCache = [];
-const STATUS_BADGE = {'Sin status':'sinstatus','En proceso':'proceso','Atendido':'recibida'};
+const STATUS_BADGE = {'Sin status':'sinstatus','En proceso':'proceso','Atendido':'recibida','Rechazado':'rechazado'};
 
 function textoSeguro(value){
   return String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -4586,7 +4588,7 @@ function crearMultiSelect(contId, opciones, etiquetaTodos, onChange){
   };
 }
 const GES_PAISES = ['Venezuela','México','Colombia','USA','Brasil'];
-const GES_STATUS = ['Sin status','En proceso','Atendido'];
+const GES_STATUS = ['Sin status','En proceso','Atendido','Rechazado'];
 const gesPaisMS = crearMultiSelect('gesPaisMS', GES_PAISES, 'Todos los países', ()=>renderGestion());
 const gesStatusMS = crearMultiSelect('gesStatusMS', GES_STATUS, 'Todos los status', ()=>renderGestion());
 
@@ -4746,7 +4748,7 @@ function renderKpiGestion(){
   const base = solicitudesCache.filter(s=> gesPaisMS.pasa(s.pais));
   const recibidas = base.length;
   const atendidas = base.filter(s=>s.status==='Atendido').length;
-  const pendientes = base.filter(s=>s.status!=='Atendido');
+  const pendientes = base.filter(s=>s.status!=='Atendido' && s.status!=='Rechazado');
   const pendMas3 = pendientes.filter(s=>{ const d=diasDesde(s.fecha_solicitud); return d!=null && d>3; }).length;
   const pend0a3 = pendientes.filter(s=>{ const d=diasDesde(s.fecha_solicitud); return d!=null && d>=0 && d<=3; }).length;
   document.getElementById('kpiGestion').innerHTML = `
@@ -4764,7 +4766,7 @@ function renderGestion(){
   if(!solicitudesCache.length){ tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--text-muted);">No hay solicitudes registradas todavía.</td></tr>'; return; }
   if(!filas.length){ tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;color:var(--text-muted);">Ninguna solicitud coincide con los filtros aplicados. <button type="button" class="link-items" id="btnLimpiarGesInline">Limpiar filtros</button></td></tr>'; document.getElementById('btnLimpiarGesInline').addEventListener('click', ()=>document.getElementById('btnLimpiarFiltrosGes').click()); return; }
   tbody.innerHTML = filas.map(s=>{
-    const claseSel = s.status==='En proceso'?'proceso':(s.status==='Atendido'?'atendido':'sinstatus');
+    const claseSel = s.status==='En proceso'?'proceso':(s.status==='Atendido'?'atendido':s.status==='Rechazado'?'rechazado':'sinstatus');
     const adjuntosTxt = (Array.isArray(s.adjuntos) ? s.adjuntos : []).map(a=>{
       const nombre = textoSeguro(a.nombre_archivo || a.nombre || 'Adjunto');
       let url;
@@ -4781,6 +4783,7 @@ function renderGestion(){
         <option ${s.status==='Sin status'||!s.status?'selected':''}>Sin status</option>
         <option ${s.status==='En proceso'?'selected':''}>En proceso</option>
         <option ${s.status==='Atendido'?'selected':''}>Atendido</option>
+        <option ${s.status==='Rechazado'?'selected':''}>Rechazado</option>
       </select>
     </td>
     <td class="td-fecha-resp">${fmtFechaHora(s.fecha_respuesta)}</td>
